@@ -1,0 +1,1091 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Photocopy Marks Finder</title>
+</head>
+<body>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..100,500..800&family=Source+Sans+3:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: a single working column of three numbered steps (upload results → upload applications → pick subject), then a full-width preview ledger. */
+:root{
+  --paper:#f4f6f9; --sheet:#ffffff; --ink:#18212f; --muted:#5d6a7d; --rule:#d9dfe8; --rule-soft:#e9edf3;
+  --accent:#1f47b8; --accent-ink:#ffffff; --accent-wash:#e6ecfb;
+  --ok:#17794a; --ok-wash:#e2f3ea; --warn:#a4600a; --warn-wash:#fbf0dc; --bad:#b3261e; --bad-wash:#fbe5e3;
+  --f-display:"Archivo","Arial Narrow",Arial,sans-serif;
+  --f-body:"Source Sans 3","Segoe UI",system-ui,sans-serif;
+  --f-mono:"JetBrains Mono",ui-monospace,Consolas,monospace;
+  --r:8px;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --paper:#0f141c; --sheet:#171e29; --ink:#e6ebf2; --muted:#9aa6b8; --rule:#2c3646; --rule-soft:#222b38;
+  --accent:#7d9cff; --accent-ink:#0b1020; --accent-wash:#1d2a4a;
+  --ok:#5fd39a; --ok-wash:#163527; --warn:#f0b45a; --warn-wash:#3a2c14; --bad:#ff8a80; --bad-wash:#3d1b1a; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --paper:#0f141c; --sheet:#171e29; --ink:#e6ebf2; --muted:#9aa6b8; --rule:#2c3646; --rule-soft:#222b38;
+  --accent:#7d9cff; --accent-ink:#0b1020; --accent-wash:#1d2a4a;
+  --ok:#5fd39a; --ok-wash:#163527; --warn:#f0b45a; --warn-wash:#3a2c14; --bad:#ff8a80; --bad-wash:#3d1b1a; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--paper);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.5}
+.wrap{max-width:1180px;margin:0 auto;padding-inline:20px;padding-block:28px 64px;display:grid;gap:22px}
+header.top{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px;border-bottom:2px solid var(--ink);padding-bottom:14px}
+.eyebrow{font-family:var(--f-mono);font-size:11.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+h1{font-family:var(--f-display);font-stretch:80%;font-weight:800;font-size:clamp(28px,4.4vw,40px);line-height:1.02;margin:4px 0 0;text-wrap:balance;letter-spacing:-.01em}
+.privacy{font-size:13px;color:var(--muted);max-width:40ch}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+.step{background:var(--sheet);border:1px solid var(--rule);border-radius:var(--r);padding:18px;display:grid;gap:12px;align-content:start;min-width:0}
+.step h2{display:flex;gap:10px;align-items:baseline;margin:0;font-family:var(--f-display);font-stretch:85%;font-size:19px;font-weight:700}
+.num{font-family:var(--f-mono);font-size:12px;color:var(--accent);font-weight:600}
+.hint{margin:0;color:var(--muted);font-size:13.5px}
+.drop{border:1.5px dashed var(--rule);border-radius:var(--r);padding:16px;text-align:center;cursor:pointer;color:var(--muted);font-size:14px;transition:border-color .15s,background .15s}
+.drop:hover,.drop.over{border-color:var(--accent);background:var(--accent-wash);color:var(--ink)}
+.drop:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+.drop strong{color:var(--accent)}
+.drop input{position:absolute;opacity:0;width:1px;height:1px}
+.files{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.files li{display:flex;gap:10px;align-items:center;justify-content:space-between;border:1px solid var(--rule-soft);border-radius:6px;padding:7px 10px;font-size:13.5px;min-width:0}
+.files .fn{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.files .meta{color:var(--muted);font-size:12.5px;display:block;font-weight:400}
+.files .fwrap{min-width:0}
+button{font:inherit;cursor:pointer}
+.x{border:0;background:none;color:var(--muted);font-size:13px;padding:4px 6px;border-radius:4px;flex:none}
+.x:hover{color:var(--bad);background:var(--bad-wash)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.btn{border:1px solid var(--accent);background:var(--accent);color:var(--accent-ink);padding:9px 16px;border-radius:6px;font-weight:700;font-size:14px}
+.btn:hover{filter:brightness(1.08)}
+.btn.ghost{background:transparent;color:var(--accent)}
+.btn:disabled{opacity:.45;cursor:not-allowed;filter:none}
+.subjhead{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.search{border:1px solid var(--rule);background:var(--paper);color:var(--ink);border-radius:6px;padding:8px 10px;font:inherit;font-size:14px;width:min(240px,100%)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;max-height:280px;overflow:auto;padding:2px}
+.chip{border:1px solid var(--rule);background:var(--sheet);color:var(--ink);border-radius:6px;padding:6px 10px;display:grid;gap:1px;text-align:left;min-width:108px}
+.chip:hover{border-color:var(--accent)}
+.chip[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-wash);box-shadow:inset 0 0 0 1px var(--accent)}
+.chip .c{font-family:var(--f-mono);font-weight:600;font-size:13.5px}
+.chip .n{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;display:flex;gap:6px;align-items:center}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--ok);flex:none}
+.dot.part{background:var(--warn)} .dot.none{background:var(--bad)}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:12.5px;color:var(--muted)}
+.legend span{display:inline-flex;gap:6px;align-items:center}
+.empty{color:var(--muted);font-size:14px;padding:6px 0}
+.result{background:var(--sheet);border:1px solid var(--rule);border-radius:var(--r);overflow:hidden}
+.result-head{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:16px 18px;border-bottom:1px solid var(--rule)}
+.result-head h2{margin:0;font-family:var(--f-display);font-stretch:85%;font-size:22px}
+.result-head h2 code{font-family:var(--f-mono);font-size:.9em;color:var(--accent)}
+.stats{display:flex;flex-wrap:wrap;gap:8px;font-size:13px}
+.pill{padding:2px 9px;border-radius:999px;font-weight:600;font-variant-numeric:tabular-nums}
+.pill.ok{background:var(--ok-wash);color:var(--ok)} .pill.bad{background:var(--bad-wash);color:var(--bad)} .pill.neu{background:var(--accent-wash);color:var(--accent)}
+.actions{display:flex;flex-wrap:wrap;gap:8px}
+.tablebox{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13.5px;font-variant-numeric:tabular-nums}
+th,td{padding:7px 10px;border-bottom:1px solid var(--rule-soft);text-align:left;white-space:nowrap}
+th{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:700;background:var(--paper);position:sticky;top:0}
+td.m{font-family:var(--f-mono);font-size:12.5px}
+td.r{text-align:right}
+tr.miss td{background:var(--bad-wash)}
+.res-RA,.res-U{color:var(--bad);font-weight:700}
+.remark{color:var(--bad);font-size:12.5px;white-space:normal;min-width:160px}
+.src{color:var(--muted);font-size:12px}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:10px 16px;border-radius:6px;font-size:14px;max-width:calc(100% - 32px)}
+.notice{background:var(--warn-wash);color:var(--warn);border-radius:6px;padding:10px 12px;font-size:13.5px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+@media (max-width:520px){.wrap{padding-inline:16px}}
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <div>
+      <div class="eyebrow">Exam Cell · Photocopy applications</div>
+      <h1>Photocopy Marks Finder</h1>
+    </div>
+    <p class="privacy">Files are read inside your browser. Nothing is uploaded to a server. Loaded files are remembered on this computer until you remove them.</p>
+  </header>
+
+  <div id="libwarn" class="notice" hidden>The Excel reader did not load. Check your internet connection and reload the page.</div>
+
+  <section class="steps">
+    <div class="step">
+      <h2><span class="num">1</span>Result sheets</h2>
+      <p class="hint">R21 department files (II–IV year, one sheet per semester) and the R25 I-year file (one sheet per department). Add as many as you need.</p>
+      <label class="drop" id="srcDrop">
+        <input type="file" id="srcInput" accept=".xlsx,.xls,.xlsm" multiple>
+        Drop Excel files here or <strong>choose files</strong>
+      </label>
+      <ul class="files" id="srcList"></ul>
+    </div>
+    <div class="step">
+      <h2><span class="num">2</span>Photocopy application list</h2>
+      <p class="hint">One sheet per department, with Register No., Name, Year and Subject Code(s). The sheet name becomes the Department column.</p>
+      <label class="drop" id="appDrop">
+        <input type="file" id="appInput" accept=".xlsx,.xls,.xlsm">
+        Drop the Excel file here or <strong>choose a file</strong>
+      </label>
+      <ul class="files" id="appList"></ul>
+    </div>
+  </section>
+
+  <section class="step" id="subjStep">
+    <div class="subjhead">
+      <h2><span class="num">3</span>Choose a subject</h2>
+      <div class="actions">
+        <input class="search" id="subjSearch" type="search" placeholder="Search subject code" aria-label="Search subject code">
+        <button class="btn" id="revalBtn" disabled>Download revaluation list</button>
+        <button class="btn ghost" id="allBtn" disabled>Download full marks sheets</button>
+      </div>
+    </div>
+    <p class="hint"><strong>Download revaluation list</strong> gives one sheet per subject code with Register No, Name, Dummy Number and Errors, plus a Summary sheet and an Errors sheet. It works with the application list alone. Add the result sheets in step 1 to fill in the dummy numbers.</p>
+    <p class="hint" id="paperTotal" aria-live="polite"></p>
+    <div class="legend">
+      <span><i class="dot"></i>All students found</span>
+      <span><i class="dot part"></i>Some missing</span>
+      <span><i class="dot none"></i>None found (add that department's result file)</span>
+    </div>
+    <div class="chips" id="chips"><div class="empty">Add the photocopy application list to see its subjects here.</div></div>
+  </section>
+
+  <section class="step" id="checkSection" hidden>
+    <div class="subjhead">
+      <h2>Student count check</h2>
+      <label class="hint" for="expectedStudents">Students you expect
+        <input class="search" id="expectedStudents" type="number" min="0" inputmode="numeric" value="335" style="width:110px;margin-left:8px">
+      </label>
+    </div>
+    <div class="stats" id="checkStats"></div>
+    <div id="checkNote" class="notice" hidden></div>
+    <div class="tablebox">
+      <table>
+        <thead><tr><th>Department</th><th>Students</th><th>Subject codes</th><th>Papers</th><th>Rows without subject code</th></tr></thead>
+        <tbody id="checkBody"></tbody>
+      </table>
+    </div>
+    <div id="paperCheck" hidden>
+      <h3 style="margin:8px 0 6px;font-size:15px">Paper count check against the Count column</h3>
+      <div class="stats" id="paperCheckStats"></div>
+      <div class="tablebox">
+        <table>
+          <thead><tr><th>Department</th><th>Sheet row</th><th>Register No</th><th>Name</th><th>Subject codes on the line</th><th>Count column</th><th>Found</th><th>Note</th></tr></thead>
+          <tbody id="paperCheckBody"></tbody>
+        </table>
+      </div>
+    </div>
+    <div id="skipBox" hidden>
+      <h3 style="margin:8px 0 6px;font-size:15px">Students skipped: no subject code</h3>
+      <div class="tablebox">
+        <table>
+          <thead><tr><th>Department</th><th>Sheet row</th><th>Register No</th><th>Name</th><th>Year</th></tr></thead>
+          <tbody id="skipBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section class="result" id="countSection" hidden>
+    <div class="result-head">
+      <div style="display:grid;gap:6px;min-width:0">
+        <h2>Papers per subject</h2>
+        <div class="stats" id="countStats"></div>
+      </div>
+      <label class="hint" for="countDept">Department
+        <select class="search" id="countDept" style="width:auto;margin-left:8px"></select>
+      </label>
+    </div>
+    <div class="tablebox">
+      <table>
+        <thead><tr><th>Subject Code</th><th>Papers</th><th>Department split</th></tr></thead>
+        <tbody id="countBody"></tbody>
+        <tfoot><tr><th>Total</th><th id="countTotal" class="r"></th><th></th></tr></tfoot>
+      </table>
+    </div>
+  </section>
+
+  <section class="result" id="dupSection" hidden>
+    <div class="result-head">
+      <div style="display:grid;gap:6px;min-width:0">
+        <h2>Duplicates removed</h2>
+        <div class="stats" id="dupStats"></div>
+      </div>
+    </div>
+    <div class="tablebox">
+      <table>
+        <thead><tr><th>S.No</th><th>Subject Code</th><th>Register No</th><th>Name</th><th>Year</th><th>Department</th><th>Remarks</th></tr></thead>
+        <tbody id="dupBody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="result" id="result" hidden>
+    <div class="result-head">
+      <div style="display:grid;gap:6px;min-width:0">
+        <h2>Subject <code id="rCode"></code></h2>
+        <div class="stats" id="rStats"></div>
+      </div>
+      <div class="actions"><button class="btn" id="dlCompactBtn">Download this subject</button><button class="btn ghost" id="dlBtn">Full marks sheet</button></div>
+    </div>
+    <div class="tablebox">
+      <table>
+        <thead><tr><th>S.No</th><th>Register No</th><th>Name</th><th>Year</th><th>Department</th><th>Subject Code</th><th>Dummy No</th><th>External</th><th>Internal</th><th>Total</th><th>Result</th><th>Grade</th><th>Remarks</th><th>Found in</th></tr></thead>
+        <tbody id="rBody"></tbody>
+      </table>
+    </div>
+  </section>
+</div>
+<div class="toast" id="toast" hidden></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
+<script>
+/* ===== Core logic (pure functions on 2-D cell arrays) ===== */
+const Core = (() => {
+  const CODE_RE = /^(?=[A-Z0-9]*[A-Z])(?=[A-Z0-9]*\d)[A-Z0-9]{5,10}$/;
+  const REG_RE = /register|registration|^\s*reg\.?\s*(?:no|num|number)?\.?\s*$/i;
+
+  const txt = v => (v === null || v === undefined) ? '' : String(v).trim();
+  const firstLine = v => txt(v).split(/\r?\n/)[0].trim();
+  const normCode = v => {
+    const fl = firstLine(v).toUpperCase();
+    const compact = fl.replace(/[\s.\-_]+/g, '');
+    if (CODE_RE.test(compact)) return compact;
+    const m = fl.match(/^\s*([A-Z]{2,4}\s?\d[0-9A-Z]{2,6})(?![0-9A-Z])/);   // code followed by title text
+    return m ? m[1].replace(/\s+/g, '') : compact;
+  };
+  const isCode = v => { const c = normCode(v); return CODE_RE.test(c) && /\d/.test(c); };
+  const isBlank = v => txt(v) === '';
+
+  function normReg(v) {
+    if (v === null || v === undefined) return '';
+    if (typeof v === 'number') return Number.isFinite(v) ? String(Math.round(v)) : '';
+    let s = String(v).trim().replace(/\s+/g, '');
+    if (/^\d+\.0+$/.test(s)) s = s.replace(/\.0+$/, '');
+    if (/^\d+(\.\d+)?e\+\d+$/i.test(s)) s = String(Math.round(Number(s)));
+    return s;
+  }
+  const looksLikeReg = r => /^\d{9,}$/.test(r);
+
+  function findHeaderRow(rows, test, maxScan = 15) {
+    for (let i = 0; i < Math.min(rows.length, maxScan); i++) {
+      const r = rows[i] || [];
+      if (test(r)) return i;
+    }
+    return -1;
+  }
+
+  /* ---------- Marks / result source sheets ---------- */
+  function parseSourceSheet(rows, fileName, sheetName) {
+    const hIdx = findHeaderRow(rows, r => r.some(c => REG_RE.test(txt(c))), 25);
+    if (hIdx < 0) return { records: [], codes: [], diag: { reason: 'No "Register No" heading found in the first 25 rows.' } };
+    const hdr = rows[hIdx];
+    const regCol = hdr.findIndex(c => REG_RE.test(txt(c)));
+    let nameCol = hdr.findIndex((c, i) => i > regCol && /name/i.test(txt(c)));
+    const startCol = Math.max(regCol, nameCol) + 1;
+
+    const blocks = [];
+    let cur = null;
+    for (let c = startCol; c < hdr.length; c++) {
+      const h = txt(hdr[c]);
+      if (!h) continue;
+      if (isCode(h)) {
+        const code = normCode(h);
+        const rest = h.split(/\r?\n/).slice(1).join(' ').trim();
+        if (cur && cur.code === code) {
+          // continuation column of the same subject (e.g. "AL3452 Lab", "AL3452 (50)")
+          if (!/lab/i.test(rest) && /\(\s*\d+\s*\)/.test(rest)) cur.extCombined = c;
+          continue;
+        }
+        const prev = c > 0 ? txt(hdr[c - 1]) : '';
+        cur = { code, codeCol: c, dummyCol: /dummy/i.test(prev) ? c - 1 : (/dummy/i.test(rest) ? c : null), codeHoldsDummy: false,
+                ext: null, int: null, total: null, result: null, grade: null, extCombined: null };
+        blocks.push(cur);
+        continue;
+      }
+      if (/dummy/i.test(h)) {
+        // a "Dummy" heading belongs to the next subject if a code follows it, otherwise to the current one
+        let nx = c + 1; while (nx < hdr.length && !txt(hdr[nx])) nx++;
+        const nextIsCode = nx < hdr.length && isCode(hdr[nx]) && !(cur && normCode(hdr[nx]) === cur.code);
+        if (!nextIsCode && cur && cur.dummyCol === null) cur.dummyCol = c;
+        continue;
+      }
+      if (!cur) continue;
+      if (/extern/i.test(h)) { if (cur.ext === null) cur.ext = c; }
+      else if (/intern/i.test(h)) { if (cur.int === null) cur.int = c; }
+      else if (/total/i.test(h)) { if (cur.total === null) cur.total = c; }
+      else if (/pass|result/i.test(h)) { if (cur.result === null) cur.result = c; }
+      else if (/grade/i.test(h)) { if (cur.grade === null) cur.grade = c; }
+    }
+
+    // Layout B: subject codes sit in their own (often merged) header row above or below the "Register No" row
+    const codesIn = i => (rows[i] || []).reduce((n, c, ci) => n + (ci >= startCol && isCode(c) ? 1 : 0), 0);
+    let codeRow = hIdx, bestN = codesIn(hIdx);
+    for (let i = Math.max(0, hIdx - 4); i <= Math.min(rows.length - 1, hIdx + 4); i++) {
+      const n = codesIn(i); if (n > bestN) { bestN = n; codeRow = i; }
+    }
+    if (codeRow !== hIdx) {
+      const lo = Math.min(hIdx, codeRow);
+      let hi = Math.max(hIdx, codeRow);
+      if (hi + 1 < rows.length && !looksLikeReg(normReg((rows[hi + 1] || [])[regCol]))) hi += 1;
+      let width = 0; for (let i = lo; i <= hi; i++) width = Math.max(width, (rows[i] || []).length);
+      const alt = []; let curB = null;
+      for (let c = startCol; c < width; c++) {
+        const cc = (rows[codeRow] || [])[c];
+        if (isCode(cc)) {
+          const code = normCode(cc);
+          if (!curB || curB.code !== code) {
+            curB = { code, codeCol: c, dummyCol: null, codeHoldsDummy: false, ext: null, int: null, total: null, result: null, grade: null, extCombined: null };
+            alt.push(curB);
+          }
+        }
+        if (!curB) continue;
+        for (let i = lo; i <= hi; i++) {
+          if (i === codeRow) continue;
+          const h = txt((rows[i] || [])[c]); if (!h) continue;
+          if (/dummy/i.test(h)) { if (curB.dummyCol === null) curB.dummyCol = c; }
+          else if (/extern/i.test(h)) { if (curB.ext === null) curB.ext = c; }
+          else if (/intern/i.test(h)) { if (curB.int === null) curB.int = c; }
+          else if (/total/i.test(h)) { if (curB.total === null) curB.total = c; }
+          else if (/pass|result/i.test(h)) { if (curB.result === null) curB.result = c; }
+          else if (/grade/i.test(h)) { if (curB.grade === null) curB.grade = c; }
+        }
+      }
+      if (alt.length > blocks.length) blocks.splice(0, blocks.length, ...alt);
+    }
+
+    // Sub-headings (Dummy No / Internal / External / Result) on rows around the heading: fill blocks that found none
+    const sparse = blocks.filter(b => b.dummyCol === null && b.ext === null && b.int === null && b.total === null && b.result === null && b.grade === null);
+    if (sparse.length) {
+      const ordered = blocks.slice().sort((a, b) => a.codeCol - b.codeCol);
+      for (let i = Math.max(0, hIdx - 3); i <= Math.min(rows.length - 1, hIdx + 3); i++) {
+        const rw = rows[i] || [];
+        if (looksLikeReg(normReg(rw[regCol]))) continue;
+        for (let c = startCol; c < rw.length; c++) {
+          const h = txt(rw[c]); if (!h || isCode(h)) continue;
+          let owner = null;
+          for (const b of ordered) if (b.codeCol <= c) owner = b;
+          if (!owner || !sparse.includes(owner)) continue;
+          if (/dummy/i.test(h)) { if (owner.dummyCol === null) owner.dummyCol = c; }
+          else if (/extern/i.test(h)) { if (owner.ext === null) owner.ext = c; }
+          else if (/intern/i.test(h)) { if (owner.int === null) owner.int = c; }
+          else if (/total/i.test(h)) { if (owner.total === null) owner.total = c; }
+          else if (/pass|result/i.test(h)) { if (owner.result === null) owner.result = c; }
+          else if (/grade/i.test(h)) { if (owner.grade === null) owner.grade = c; }
+        }
+      }
+    }
+
+    // Dummy numbers typed under the subject-code heading (no separate Dummy column, e.g. I-year R25)
+    const GRADE_RE = /^(O|A\+?|B\+?|C|D|E|F|U|UA|RA|AB|W|SA|WH|WD|P|PASS|FAIL|ABSENT)$/i;
+    for (const b of blocks) {
+      if (b.dummyCol !== null) continue;
+      const vals = [];
+      for (let r = hIdx + 1; r < rows.length && vals.length < 60; r++) {
+        const row = rows[r] || [];
+        if (!looksLikeReg(normReg(row[regCol]))) continue;
+        const v = txt(row[b.codeCol]); if (v) vals.push(v);
+      }
+      if (!vals.length) continue;
+      const gradeShare = vals.filter(v => GRADE_RE.test(v)).length / vals.length;
+      const hasOther = b.ext !== null || b.int !== null || b.total !== null || b.extCombined !== null;
+      if (gradeShare < 0.5 || (hasOther && gradeShare < 0.9)) { b.dummyCol = b.codeCol; b.codeHoldsDummy = true; }
+    }
+
+    const regRows = rows.slice(hIdx + 1).filter(rw => looksLikeReg(normReg((rw || [])[regCol]))).length;
+    const records = [];
+    for (let r = hIdx + 1; r < rows.length; r++) {
+      const row = rows[r] || [];
+      const reg = normReg(row[regCol]);
+      if (!looksLikeReg(reg)) continue;
+      const name = nameCol >= 0 ? txt(row[nameCol]).replace(/\s+/g, ' ') : '';
+      for (const b of blocks) {
+        const get = i => (i === null || i === undefined) ? null : (isBlank(row[i]) ? null : row[i]);
+        const gradeOnly = !b.codeHoldsDummy && b.ext === null && b.int === null && b.total === null && b.grade === null && b.result === null;
+        const rec = {
+          reg, name, code: b.code, file: fileName, sheet: sheetName,
+          dummy: get(b.dummyCol),
+          ext: get(b.extCombined !== null ? b.extCombined : b.ext),
+          int: get(b.int),
+          total: get(b.total),
+          result: get(b.result),
+          grade: gradeOnly ? get(b.codeCol) : get(b.grade),
+        };
+        const filled = ['dummy', 'ext', 'int', 'total', 'result', 'grade'].filter(k => rec[k] !== null).length;
+        // skip rows where the student did not write this subject (only internal carried, no dummy/marks)
+        if (filled === 0) continue;
+        if (rec.dummy === null && rec.ext === null && rec.total === null && rec.grade === null && rec.result === null) continue;
+        rec.score = filled;
+        records.push(rec);
+      }
+    }
+    let reason = '';
+    if (!blocks.length) reason = `Register column found (row ${hIdx + 1}) but no subject codes were recognised in the heading rows.`;
+    else if (!regRows) reason = `Found ${blocks.length} subject columns but no register numbers (9 or more digits) below the heading.`;
+    else if (!records.length) reason = `Found ${blocks.length} subjects and ${regRows} students but every mark cell was empty.`;
+    return { records, codes: blocks.map(b => b.code), diag: { reason, regRows, layout: codeRow === hIdx ? 'A' : 'B' } };
+  }
+
+  function buildIndex(sourceBooks) {
+    // sourceBooks: [{file, sheets:[{name, rows}]}]
+    const index = new Map();
+    const summary = [];
+    for (const bk of sourceBooks) {
+      const sheetInfo = [];
+      for (const sh of bk.sheets) {
+        const { records, codes, diag } = parseSourceSheet(sh.rows, bk.file, sh.name);
+        for (const rec of records) {
+          const k = rec.reg + '|' + rec.code;
+          if (!index.has(k)) index.set(k, []);
+          index.get(k).push(rec);
+        }
+        sheetInfo.push({ sheet: sh.name, subjects: codes.length, records: records.length, diag });
+      }
+      summary.push({ file: bk.file, sheets: sheetInfo });
+    }
+    return { index, summary };
+  }
+
+  function bestRecord(list) {
+    if (!list || !list.length) return null;
+    const best = list.slice().sort((a, b) => ((b.dummy !== null) - (a.dummy !== null)) || b.score - a.score)[0];
+    if (best.dummy === null) {
+      const withD = list.find(x => x.dummy !== null);
+      if (withD) return { ...best, dummy: withD.dummy };
+    }
+    return best;
+  }
+
+  /* ---------- Photocopy application list ---------- */
+  function splitCodes(v) {
+    return txt(v).toUpperCase().split(/[,;\/&\n]+|\s{1,}(?=[A-Z])/)
+      .map(s => s.replace(/\s+/g, '').replace(/[^A-Z0-9]/g, ''))
+      .filter(Boolean);
+  }
+
+  function parseApplications(book) {
+    const apps = [], skipped = [], badSheets = [], ignored = [], countIssues = [], continued_ = [];
+    const countInfo = { has: false, stated: 0 };
+    for (const sh of book.sheets) {
+      const rows = sh.rows;
+      const hIdx = findHeaderRow(rows, r => r.some(c => /register/i.test(txt(c))) && r.some(c => /subject/i.test(txt(c))), 25);
+      if (hIdx < 0) { badSheets.push(sh.name); continue; }
+      const hdr = rows[hIdx].map(txt);
+      const col = re => hdr.findIndex(h => re.test(h));
+      const cReg = col(/register/i), cName = col(/name/i), cYear = col(/^year/i), cSub = col(/subject\s*code/i) >= 0 ? col(/subject\s*code/i) : col(/subject/i);
+      // Optional "count" column right after the subject codes (number of papers on that line)
+      let cCnt = -1;
+      for (let c = cSub + 1; c < Math.min(hdr.length + 1, cSub + 4); c++) {
+        if (/count|no\.?\s*of|papers|total/i.test(hdr[c] || '')) { cCnt = c; break; }
+      }
+      if (cCnt < 0) {
+        const vals = rows.slice(hIdx + 1).map(rw => (rw || [])[cSub + 1]).filter(v => v !== null && v !== undefined && String(v).trim() !== '');
+        if (vals.length >= 3 && vals.filter(v => /^\d{1,2}$/.test(String(v).trim())).length / vals.length >= 0.8) cCnt = cSub + 1;
+      }
+      let last = null;
+      for (let r = hIdx + 1; r < rows.length; r++) {
+        const row = rows[r] || [];
+        let reg = normReg(row[cReg]);
+        let name = cName >= 0 ? txt(row[cName]).replace(/\s+/g, ' ') : '';
+        const tokens = splitCodes(row[cSub]);
+        const codes = tokens.filter(t => CODE_RE.test(t));
+        tokens.filter(t => !CODE_RE.test(t)).forEach(t => ignored.push({ dept: sh.name.trim(), row: r + 1, text: t }));
+        let year = cYear >= 0 ? txt(row[cYear]) : '';
+        let continued = false;
+        if (!reg && !name) {
+          // extra line for the student above (register number and name left blank)
+          if (codes.length && last) { reg = last.reg; name = last.name; year = year || last.year; continued = true; }
+          else continue;
+        } else last = { reg, name, year };
+        const stated = cCnt >= 0 && /^\d+$/.test(txt(row[cCnt])) ? parseInt(txt(row[cCnt]), 10) : null;
+        const uniq = [...new Set(codes)];
+        if (stated !== null) { countInfo.stated += stated; countInfo.has = true; }
+        if (continued) continued_.push({ dept: sh.name.trim(), row: r + 1, reg, name, codes: uniq.join(', ') });
+        if (stated !== null && stated !== uniq.length) countIssues.push({ dept: sh.name.trim(), row: r + 1, reg, name, stated, found: uniq.length, codes: uniq.join(', ') });
+        if (!codes.length) { skipped.push({ dept: sh.name.trim(), reg, name, year, row: r + 1 }); continue; }
+        for (const code of uniq) {
+          apps.push({ dept: sh.name.trim(), reg, name, year, code, regValid: looksLikeReg(reg) && reg.length === 12 });
+        }
+      }
+    }
+    apps.skipped = skipped; apps.badSheets = badSheets; apps.ignored = ignored;
+    apps.countInfo = countInfo; apps.countIssues = countIssues; apps.continued = continued_;
+    return apps;
+  }
+
+  /* ---------- Join ---------- */
+  const nameTokens = s => String(s || '').toLowerCase().split(/[^a-z]+/).filter(t => t.length >= 3);
+  function resolve(apps, index) {
+    const firstSeen = new Set();
+    return apps.map(a => {
+      const rec = bestRecord(index.get(a.reg + '|' + a.code));
+      const issues = [];
+      if (!a.reg) issues.push('Register number missing');
+      else if (!a.regValid) issues.push('Check register number');
+      if (!a.name) issues.push('Name missing');
+      const key = (a.reg ? a.reg : a.dept + '|' + a.name.toLowerCase()) + '|' + a.code;
+      const dup = firstSeen.has(key); firstSeen.add(key);
+      if (dup) issues.push('Duplicate entry (not counted)');
+      if (!rec) issues.push('Not found in result sheets');
+      else {
+        if (rec.dummy === 'AB' || rec.ext === 'UA') issues.push('Absent');
+        const t1 = nameTokens(a.name), t2 = nameTokens(rec.name);
+        if (t1.length && t2.length && !t1.some(t => t2.includes(t))) issues.push('Name differs from result sheet');
+      }
+      return { ...a, rec, dup, remark: issues.join('; ') };
+    });
+  }
+
+  function subjectList(resolved) {
+    const m = new Map();
+    for (const r of resolved) {
+      if (!m.has(r.code)) m.set(r.code, { code: r.code, applied: 0, found: 0, dups: 0, depts: new Set() });
+      const s = m.get(r.code);
+      if (r.dup) { s.dups++; continue; }
+      s.applied++; if (r.rec) s.found++; s.depts.add(r.dept);
+    }
+    return [...m.values()].map(s => ({ ...s, depts: [...s.depts] }))
+      .sort((a, b) => a.code.localeCompare(b.code));
+  }
+
+  const yearOrder = { 'I': 1, 'II': 2, 'III': 3, 'IV': 4 };
+  function rowsForSubject(resolved, code) {
+    return resolved.filter(r => r.code === code && !r.dup)
+      .sort((a, b) => (yearOrder[a.year] || 9) - (yearOrder[b.year] || 9) || a.dept.localeCompare(b.dept) || a.reg.localeCompare(b.reg))
+      .map((r, i) => ({
+        sno: i + 1, reg: r.reg, name: r.name || (r.rec && r.rec.name) || '', year: r.year, dept: r.dept, code: r.code,
+        dummy: r.rec ? r.rec.dummy : null, ext: r.rec ? r.rec.ext : null, int: r.rec ? r.rec.int : null,
+        total: r.rec ? r.rec.total : null, result: r.rec ? r.rec.result : null, grade: r.rec ? r.rec.grade : null,
+        remark: r.remark, source: r.rec ? `${r.rec.file} › ${r.rec.sheet}` : '',
+      }));
+  }
+
+  return { parseSourceSheet, buildIndex, parseApplications, resolve, subjectList, rowsForSubject, normReg, splitCodes };
+})();
+
+
+</script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const state = { sources: [], app: null, index: new Map(), resolved: [], subjects: [], selected: null, titleLines: [] };
+
+  if (typeof XLSX === 'undefined' || typeof ExcelJS === 'undefined') $('libwarn').hidden = false;
+
+  /* ---------- toast ---------- */
+  let tt;
+  function toast(msg) { const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(tt); tt = setTimeout(() => t.hidden = true, 3200); }
+
+  /* ---------- IndexedDB (per-browser memory of loaded files) ---------- */
+  const DB = {
+    db: null,
+    async open() {
+      if (this.db) return this.db;
+      this.db = await new Promise((res, rej) => {
+        const r = indexedDB.open('photocopy-marks', 1);
+        r.onupgradeneeded = () => r.result.createObjectStore('files', { keyPath: 'id' });
+        r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+      });
+      return this.db;
+    },
+    async tx(mode, fn) {
+      try {
+        const db = await this.open();
+        return await new Promise((res, rej) => {
+          const t = db.transaction('files', mode); const s = t.objectStore('files');
+          const out = fn(s); t.oncomplete = () => res(out && out.result); t.onerror = () => rej(t.error);
+        });
+      } catch (e) { return undefined; }
+    },
+    put(rec) { return this.tx('readwrite', s => s.put(rec)); },
+    del(id) { return this.tx('readwrite', s => s.delete(id)); },
+    all() { return this.tx('readonly', s => s.getAll()); },
+  };
+
+  /* ---------- reading workbooks ---------- */
+  function readBook(name, buf) {
+    const wb = XLSX.read(buf, { type: 'array' });
+    return { file: name, sheets: wb.SheetNames.map(n => ({ name: n, rows: XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: null, blankrows: true }) })) };
+  }
+
+  function titleFrom(book) {
+    // first text lines above the header in the first sheet (college name, exam title)
+    const sh = book.sheets[0]; const lines = [];
+    for (const r of (sh ? sh.rows.slice(0, 6) : [])) {
+      if ((r || []).some(c => /register/i.test(String(c ?? '')))) break;
+      const t = (r || []).find(c => c !== null && String(c).trim() !== '');
+      if (t) String(t).split(/\r?\n/).forEach(l => l.trim() && lines.push(l.trim()));
+    }
+    return lines;
+  }
+
+  async function addSource(name, buf, persist = true) {
+    try {
+      const book = readBook(name, buf);
+      const id = 'src:' + name;
+      state.sources = state.sources.filter(s => s.id !== id);
+      state.sources.push({ id, name, book });
+      if (persist) await DB.put({ id, kind: 'src', name, buf });
+    } catch (e) { toast(`Could not read ${name}. Is it an Excel file?`); }
+  }
+  async function setApp(name, buf, persist = true) {
+    try {
+      const book = readBook(name, buf);
+      if (state.app && persist) await DB.del(state.app.id);
+      state.app = { id: 'app:' + name, name, book };
+      state.titleLines = titleFrom(book);
+      if (persist) await DB.put({ id: state.app.id, kind: 'app', name, buf });
+    } catch (e) { toast(`Could not read ${name}. Is it an Excel file?`); }
+  }
+
+  /* ---------- recompute + render ---------- */
+  function recompute() {
+    const built = Core.buildIndex(state.sources.map(s => s.book));
+    state.index = built.index;
+    state.srcSummary = built.summary;
+    if (state.app) {
+      const apps = Core.parseApplications(state.app.book);
+      state.appCount = new Set(apps.map(a => a.reg + '|' + a.dept)).size;
+      state.resolved = Core.resolve(apps, state.index);
+      state.subjects = Core.subjectList(state.resolved);
+      state.skipped = apps.skipped || []; state.badSheets = apps.badSheets || []; state.ignored = apps.ignored || [];
+      state.countInfo = apps.countInfo || { has: false, stated: 0 }; state.countIssues = apps.countIssues || []; state.continued = apps.continued || [];
+    } else { state.resolved = []; state.subjects = []; state.skipped = []; state.badSheets = []; state.ignored = []; state.countInfo = { has: false, stated: 0 }; state.countIssues = []; state.continued = []; }
+    if (state.selected && !state.subjects.some(s => s.code === state.selected)) state.selected = null;
+    render();
+  }
+
+  function li(name, meta, onRemove) {
+    const el = document.createElement('li');
+    const w = document.createElement('div'); w.className = 'fwrap';
+    const fn = document.createElement('span'); fn.className = 'fn'; fn.textContent = name; fn.title = name;
+    const m = document.createElement('span'); m.className = 'meta'; m.textContent = meta;
+    w.append(fn, m);
+    const x = document.createElement('button'); x.className = 'x'; x.textContent = 'Remove'; x.setAttribute('aria-label', 'Remove ' + name);
+    x.onclick = onRemove;
+    el.append(w, x); return el;
+  }
+
+  function render() {
+    const sl = $('srcList'); sl.replaceChildren();
+    state.sources.forEach((s, i) => {
+      const sum = state.srcSummary[i];
+      const subj = new Set(); let recs = 0;
+      sum.sheets.forEach(x => { recs += x.records; });
+      const meta = `${sum.sheets.length} sheet${sum.sheets.length === 1 ? '' : 's'} · ${sum.sheets.map(x => `${x.sheet} (${x.records})`).join(', ')} · ${recs} mark entries`;
+      sl.append(li(s.name, meta, async () => { state.sources = state.sources.filter(t => t.id !== s.id); await DB.del(s.id); recompute(); }));
+      sum.sheets.filter(x => !x.records).forEach(x => {
+        const n = document.createElement('li'); n.className = 'notice';
+        n.textContent = `Sheet "${x.sheet}" in ${s.name}: no marks could be read. ${(x.diag && x.diag.reason) || ''}`;
+        sl.append(n);
+      });
+    });
+    const al = $('appList'); al.replaceChildren();
+    if (state.app) {
+      const depts = state.app.book.sheets.map(s => s.name).join(', ');
+      al.append(li(state.app.name, `${state.appCount || 0} students · ${state.subjects.length} subjects · ${depts}`, async () => { await DB.del(state.app.id); state.app = null; recompute(); }));
+    }
+    renderChips();
+    renderResult();
+    $('allBtn').disabled = !state.subjects.length;
+    $('revalBtn').disabled = !state.subjects.length;
+    renderDups();
+    renderCheck();
+    renderCounts();
+    const totalPapers = state.subjects.reduce((a, s) => a + s.applied, 0);
+    const kept = state.resolved.filter(r => !r.dup);
+    const students = new Set(kept.map(r => r.reg || (r.dept + '|' + r.name))).size;
+    const dups = state.resolved.length - kept.length;
+    const badReg = kept.filter(r => !r.regValid).length;
+    $('paperTotal').textContent = state.subjects.length
+      ? `Total: ${totalPapers} papers across ${state.subjects.length} subject codes, from ${students} students. Application rows read: ${state.resolved.length}; duplicates not counted: ${dups}; papers with a register number to check: ${badReg}.`
+      : '';
+  }
+
+  function renderChips() {
+    const box = $('chips'); box.replaceChildren();
+    if (!state.subjects.length) {
+      const d = document.createElement('div'); d.className = 'empty';
+      d.textContent = state.app ? 'No subject codes were found in the application list.' : 'Add the photocopy application list to see its subjects here.';
+      box.append(d); return;
+    }
+    const q = $('subjSearch').value.trim().toUpperCase();
+    const list = state.subjects.filter(s => !q || s.code.includes(q));
+    if (!list.length) { const d = document.createElement('div'); d.className = 'empty'; d.textContent = `No subject matches "${q}".`; box.append(d); return; }
+    for (const s of list) {
+      const b = document.createElement('button'); b.className = 'chip'; b.type = 'button';
+      b.setAttribute('aria-pressed', String(state.selected === s.code));
+      const c = document.createElement('span'); c.className = 'c'; c.textContent = s.code;
+      const n = document.createElement('span'); n.className = 'n';
+      const dot = document.createElement('i'); dot.className = 'dot' + (s.found === s.applied ? '' : s.found ? ' part' : ' none');
+      n.append(dot, document.createTextNode(`${s.applied} paper${s.applied === 1 ? '' : 's'} · ${s.found} found`));
+      b.append(c, n);
+      b.onclick = () => { state.selected = s.code; renderChips(); renderResult(); $('result').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); };
+      box.append(b);
+    }
+  }
+
+  function renderCheck() {
+    const sec = $('checkSection');
+    sec.hidden = !state.app;
+    if (sec.hidden) return;
+    const per = new Map();
+    const get = d => { if (!per.has(d)) per.set(d, { students: new Set(), papers: 0, skipped: 0 }); return per.get(d); };
+    const all = new Set();
+    for (const r of state.resolved) {
+      const key = r.reg || (r.dept + '|' + r.name.toLowerCase());
+      const e = get(r.dept); e.students.add(key); all.add(key);
+      if (!r.dup) e.papers++;
+    }
+    for (const s of state.skipped) {
+      const key = s.reg || (s.dept + '|' + s.name.toLowerCase());
+      const e = get(s.dept); e.students.add(key); e.skipped++; all.add(key);
+    }
+    const counted = all.size;
+    const expected = parseInt($('expectedStudents').value, 10);
+    const st = $('checkStats'); st.replaceChildren();
+    const pill = (cls, t) => { const p = document.createElement('span'); p.className = 'pill ' + cls; p.textContent = t; st.append(p); };
+    pill('neu', `${counted} students counted`);
+    const note = $('checkNote');
+    if (Number.isFinite(expected) && expected > 0) {
+      if (counted === expected) { pill('ok', `Matches ${expected}`); note.hidden = true; }
+      else {
+        const d = expected - counted;
+        pill('bad', d > 0 ? `${d} short of ${expected}` : `${-d} more than ${expected}`);
+        const why = [];
+        if (state.badSheets.length) why.push(`Sheets with no "Register No" and "Subject Code" heading, not read: ${state.badSheets.join(', ')}.`);
+        if (state.skipped.length) why.push(`${state.skipped.length} student row(s) have no subject code (listed below, still counted above).`);
+        if (d > 0 && !why.length) why.push('The file may not contain every student, or some rows have no register number and name.');
+        if (d < 0) why.push('The same student may be typed with different register numbers, or the list may include students beyond your expected count.');
+        note.textContent = why.join(' '); note.hidden = false;
+      }
+    } else { note.hidden = true; }
+    if (state.ignored.length) {
+      const uniq = [...new Set(state.ignored.map(x => x.text))];
+      note.textContent = (note.hidden ? '' : note.textContent + ' ') + `${state.ignored.length} piece(s) of text in the Subject Code column were not subject codes and were ignored (${uniq.slice(0, 8).join(', ')}${uniq.length > 8 ? ', …' : ''}).`;
+      note.hidden = false;
+    }
+    const subjCount = new Map();
+    for (const r of state.resolved) { if (!subjCount.has(r.dept)) subjCount.set(r.dept, new Set()); subjCount.get(r.dept).add(r.code); }
+    const tb = $('checkBody'); tb.replaceChildren();
+    for (const [d, e] of [...per.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
+      const tr = document.createElement('tr');
+      for (const [v, cls] of [[d], [e.students.size, 'r'], [(subjCount.get(d) || new Set()).size, 'r'], [e.papers, 'r'], [e.skipped, 'r']]) { const td = document.createElement('td'); if (cls) td.className = cls; td.textContent = v; tr.append(td); }
+      tb.append(tr);
+    }
+    for (const n of state.badSheets) {
+      const tr = document.createElement('tr'); tr.className = 'miss';
+      const td = document.createElement('td'); td.colSpan = 5; td.textContent = `${n}: sheet not read (no "Register No" and "Subject Code" heading found)`; tr.append(td); tb.append(tr);
+    }
+    const pc = $('paperCheck');
+    const hasCount = state.countInfo.has;
+    pc.hidden = !hasCount && !state.continued.length;
+    if (!pc.hidden) {
+      const ps = $('paperCheckStats'); ps.replaceChildren();
+      const pp = (cls, t) => { const p = document.createElement('span'); p.className = 'pill ' + cls; p.textContent = t; ps.append(p); };
+      const read = state.resolved.length;
+      if (hasCount) {
+        pp('neu', `Count column total: ${state.countInfo.stated}`);
+        pp('neu', `Papers read: ${read}`);
+        pp(state.countInfo.stated === read ? 'ok' : 'bad', state.countInfo.stated === read ? 'Totals match' : `Difference: ${state.countInfo.stated - read}`);
+      }
+      if (state.continued.length) pp('neu', `${state.continued.length} extra line(s) attached to the student above`);
+      const pb = $('paperCheckBody'); pb.replaceChildren();
+      const lines = [
+        ...state.countIssues.map(x => ({ ...x, note: `Count column says ${x.stated} but ${x.found} subject code(s) found` })),
+        ...state.continued.map(x => ({ ...x, note: 'No register number or name on this line: attached to the student above' })),
+      ].sort((a, b) => a.dept.localeCompare(b.dept) || a.row - b.row);
+      for (const x of lines) {
+        const tr = document.createElement('tr'); if (x.stated !== undefined) tr.className = 'miss';
+        for (const [v, cls] of [[x.dept], [x.row, 'r'], [x.reg, 'm'], [x.name], [x.codes, 'm'], [x.stated === undefined ? '' : x.stated, 'r'], [x.found === undefined ? '' : x.found, 'r'], [x.note, 'remark']]) {
+          const td = document.createElement('td'); if (cls) td.className = cls; td.textContent = v; tr.append(td);
+        }
+        pb.append(tr);
+      }
+    }
+    const sb = $('skipBox'); sb.hidden = !state.skipped.length;
+    const sbody = $('skipBody'); sbody.replaceChildren();
+    for (const s of state.skipped) {
+      const tr = document.createElement('tr');
+      for (const [v, cls] of [[s.dept], [s.row, 'r'], [s.reg, 'm'], [s.name], [s.year]]) { const td = document.createElement('td'); if (cls) td.className = cls; td.textContent = v; tr.append(td); }
+      sbody.append(tr);
+    }
+  }
+  $('expectedStudents').oninput = renderCheck;
+
+  function renderCounts() {
+    const sec = $('countSection');
+    sec.hidden = !state.app || !state.subjects.length;
+    if (sec.hidden) return;
+    const sel = $('countDept');
+    const depts = [...new Set(state.resolved.map(r => r.dept))].sort();
+    const keep = depts.includes(sel.value) ? sel.value : '';
+    sel.replaceChildren();
+    for (const [v, t] of [['', 'All departments'], ...depts.map(d => [d, d])]) {
+      const o = document.createElement('option'); o.value = v; o.textContent = t; sel.append(o);
+    }
+    sel.value = keep;
+    const rows = state.resolved.filter(r => !r.dup && (!keep || r.dept === keep));
+    const by = new Map();
+    for (const r of rows) {
+      if (!by.has(r.code)) by.set(r.code, { n: 0, d: new Map() });
+      const e = by.get(r.code); e.n++; e.d.set(r.dept, (e.d.get(r.dept) || 0) + 1);
+    }
+    const list = [...by.entries()].sort((a, b) => b[1].n - a[1].n || a[0].localeCompare(b[0]));
+    const st = $('countStats'); st.replaceChildren();
+    const students = new Set(rows.map(r => r.reg || (r.dept + '|' + r.name.toLowerCase()))).size;
+    for (const [cls, t] of [['neu', `${students} students applied`], ['neu', `${list.length} subject codes`], ['ok', `${rows.length} papers`]]) {
+      const p = document.createElement('span'); p.className = 'pill ' + cls; p.textContent = t; st.append(p);
+    }
+    const tb = $('countBody'); tb.replaceChildren();
+    for (const [code, e] of list) {
+      const tr = document.createElement('tr');
+      const split = [...e.d.entries()].sort((a, b) => b[1] - a[1]).map(([d, n]) => `${d} ${n}`).join(', ');
+      for (const [v, cls] of [[code, 'm'], [e.n, 'r'], [split, 'src']]) { const td = document.createElement('td'); if (cls) td.className = cls; td.textContent = v; tr.append(td); }
+      tb.append(tr);
+    }
+    $('countTotal').textContent = rows.length;
+  }
+  $('countDept').onchange = renderCounts;
+
+  function renderDups() {
+    const sec = $('dupSection');
+    const dups = state.resolved.filter(r => r.dup)
+      .sort((a, b) => a.code.localeCompare(b.code) || a.reg.localeCompare(b.reg));
+    sec.hidden = !state.app || !state.resolved.length;
+    if (sec.hidden) return;
+    const st = $('dupStats'); st.replaceChildren();
+    const p = document.createElement('span');
+    p.className = 'pill ' + (dups.length ? 'bad' : 'ok');
+    p.textContent = dups.length ? `${dups.length} duplicate${dups.length === 1 ? '' : 's'} removed` : 'No duplicates found';
+    st.append(p);
+    const tb = $('dupBody'); tb.replaceChildren();
+    dups.forEach((r, i) => {
+      const tr = document.createElement('tr');
+      for (const [v, cls] of [[i + 1, 'r'], [r.code, 'm'], [r.reg, 'm'], [r.name], [r.year], [r.dept], [r.remark, 'remark']]) {
+        const td = document.createElement('td'); if (cls) td.className = cls; td.textContent = v; tr.append(td);
+      }
+      tb.append(tr);
+    });
+  }
+
+  const show = v => v === null || v === undefined ? '' : String(v);
+  function renderResult() {
+    const sec = $('result');
+    if (!state.selected) { sec.hidden = true; return; }
+    sec.hidden = false;
+    const rows = Core.rowsForSubject(state.resolved, state.selected);
+    $('rCode').textContent = state.selected;
+    const found = rows.filter(r => !/not found/i.test(r.remark)).length;
+    const st = $('rStats'); st.replaceChildren();
+    const pill = (cls, t) => { const p = document.createElement('span'); p.className = 'pill ' + cls; p.textContent = t; st.append(p); };
+    pill('neu', `${rows.length} paper${rows.length === 1 ? '' : 's'}`); pill('ok', `${found} found`);
+    if (rows.length - found) pill('bad', `${rows.length - found} not found`);
+    const depts = [...new Set(rows.map(r => r.dept))].join(', ');
+    const dd = document.createElement('span'); dd.className = 'src'; dd.textContent = depts; st.append(dd);
+    const tb = $('rBody'); tb.replaceChildren();
+    for (const r of rows) {
+      const tr = document.createElement('tr'); if (/not found/i.test(r.remark)) tr.className = 'miss';
+      const cells = [[r.sno, 'r'], [r.reg, 'm'], [r.name], [r.year], [r.dept], [r.code, 'm'], [show(r.dummy), 'm'], [show(r.ext), 'r'], [show(r.int), 'r'], [show(r.total), 'r'], [show(r.result), 'res-' + show(r.result)], [show(r.grade), 'res-' + show(r.grade)], [r.remark, 'remark'], [r.source, 'src']];
+      for (const [v, cls] of cells) { const td = document.createElement('td'); if (cls) td.className = cls; td.textContent = v; tr.append(td); }
+      tb.append(tr);
+    }
+  }
+
+  /* ---------- Excel output ---------- */
+  const COLS = [
+    ['S.No', 7], ['Register No', 16], ['Name', 28], ['Year', 7], ['Department', 13], ['Subject Code', 13],
+    ['Dummy Number', 14], ['External', 10], ['Internal', 10], ['Total', 9], ['Result', 9], ['Grade', 8], ['Remarks', 28],
+  ];
+  const numOrText = v => { if (v === null || v === undefined || v === '') return null; const n = Number(v); return (typeof v === 'number' || (/^\d+(\.\d+)?$/.test(String(v).trim()))) && Number.isFinite(n) ? n : String(v); };
+
+  function addSheet(wb, code) {
+    const rows = Core.rowsForSubject(state.resolved, code);
+    const ws = wb.addWorksheet(code.slice(0, 31), { views: [{ state: 'frozen', ySplit: 0 }] , pageSetup: { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 } });
+    ws.columns = COLS.map(([, w]) => ({ width: w }));
+    const last = COLS.length;
+    const titles = [...state.titleLines, `PHOTOCOPY APPLIED STUDENTS — SUBJECT CODE: ${code}`];
+    let r = 1;
+    for (const [i, t] of titles.entries()) {
+      ws.mergeCells(r, 1, r, last);
+      const c = ws.getCell(r, 1); c.value = t;
+      c.font = { bold: true, size: i === 0 ? 14 : 12 }; c.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+      r++;
+    }
+    r++;
+    const headerRow = r;
+    ws.getRow(r).values = COLS.map(([h]) => h);
+    ws.getRow(r).eachCell(c => {
+      c.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+      c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1F47B8' } };
+      c.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+    });
+    ws.getRow(r).height = 22;
+    ws.views = [{ state: 'frozen', ySplit: headerRow }];
+    for (const x of rows) {
+      r++;
+      const row = ws.getRow(r);
+      row.values = [x.sno, x.reg, x.name, x.year, x.dept, x.code, numOrText(x.dummy), numOrText(x.ext), numOrText(x.int), numOrText(x.total), numOrText(x.result), numOrText(x.grade), x.remark || null];
+      row.getCell(2).numFmt = '@';
+      row.eachCell({ includeEmpty: true }, (c, i) => {
+        c.alignment = { horizontal: (i === 3 || i === 13) ? 'left' : 'center', vertical: 'middle' };
+        if (x.remark && /not found/i.test(x.remark)) c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFBE5E3' } };
+      });
+    }
+    for (let i = headerRow; i <= r; i++) for (let j = 1; j <= last; j++) ws.getCell(i, j).border = { top: { style: 'thin' }, left: { style: 'thin' }, bottom: { style: 'thin' }, right: { style: 'thin' } };
+    ws.pageSetup.printTitlesRow = `${headerRow}:${headerRow}`;
+    return rows.length;
+  }
+
+  async function saveWorkbook(wb, filename) {
+    const buf = await wb.xlsx.writeBuffer();
+    const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename;
+    document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  }
+
+  const stamp = () => new Date().toISOString().slice(0, 10);
+  $('dlBtn').onclick = async () => {
+    if (!state.selected) return;
+    const wb = new ExcelJS.Workbook(); addSheet(wb, state.selected);
+    await saveWorkbook(wb, `Photocopy_${state.selected}_${stamp()}.xlsx`);
+  };
+  $('allBtn').onclick = async () => {
+    const wb = new ExcelJS.Workbook();
+    for (const s of state.subjects) addSheet(wb, s.code);
+    await saveWorkbook(wb, `Photocopy_All_Subjects_${stamp()}.xlsx`);
+  };
+  $('subjSearch').oninput = renderChips;
+
+  /* ---------- Revaluation list (Register No, Name, Dummy Number, Errors) ---------- */
+  const CCOLS = [['S.No', 7], ['Register No', 16], ['Name', 32], ['Dummy Number', 16], ['Errors', 46]];
+  const THIN = { style: 'thin' };
+  const BOX = { top: THIN, left: THIN, bottom: THIN, right: THIN };
+  const HEAD_FILL = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1F47B8' } };
+  const ERR_FILL = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFBE5E3' } };
+  const errText = r => {
+    let e = r.remark || '';
+    if (!state.sources.length) e = e.replace(/Not found in result sheets/i, 'Dummy number pending: add result sheets');
+    return e;
+  };
+
+  function styleHeadRow(ws, r) {
+    const row = ws.getRow(r);
+    row.eachCell(c => { c.font = { bold: true, color: { argb: 'FFFFFFFF' } }; c.fill = HEAD_FILL; c.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true }; });
+    row.height = 22;
+  }
+
+  function addCompactSheet(wb, code) {
+    const rows = Core.rowsForSubject(state.resolved, code);
+    const ws = wb.addWorksheet(code.slice(0, 31), { pageSetup: { orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 } });
+    ws.columns = CCOLS.map(([, w]) => ({ width: w }));
+    const last = CCOLS.length;
+    const titles = [...state.titleLines, `REVALUATION APPLIED STUDENTS — SUBJECT CODE: ${code}`, `No. of Papers: ${rows.length}`];
+    let r = 1;
+    for (const [i, t] of titles.entries()) {
+      ws.mergeCells(r, 1, r, last);
+      const c = ws.getCell(r, 1); c.value = t;
+      c.font = { bold: true, size: i === 0 ? 14 : 12 }; c.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+      r++;
+    }
+    r++;
+    const headerRow = r;
+    ws.getRow(r).values = CCOLS.map(([h]) => h);
+    styleHeadRow(ws, r);
+    ws.views = [{ state: 'frozen', ySplit: headerRow }];
+    for (const x of rows) {
+      r++;
+      const err = errText(x);
+      const row = ws.getRow(r);
+      row.values = [x.sno, x.reg, x.name, x.dummy === null || x.dummy === undefined ? null : String(x.dummy), err || null];
+      row.getCell(2).numFmt = '@'; row.getCell(4).numFmt = '@';
+      row.eachCell({ includeEmpty: true }, (c, i) => {
+        c.alignment = { horizontal: (i === 3 || i === 5) ? 'left' : 'center', vertical: 'middle', wrapText: i === 5 };
+        if (err) c.fill = ERR_FILL;
+      });
+      if (err) row.getCell(5).font = { color: { argb: 'FFB3261E' } };
+    }
+    for (let i = headerRow; i <= r; i++) for (let j = 1; j <= last; j++) ws.getCell(i, j).border = BOX;
+    ws.pageSetup.printTitlesRow = `${headerRow}:${headerRow}`;
+    return rows.map(x => ({ ...x, err: errText(x) }));
+  }
+
+  function addSummaryAndErrors(wb, sw, summary, errors) {
+    sw.columns = [{ width: 16 }, { width: 14 }, { width: 18 }, { width: 18 }, { width: 20 }];
+    sw.getRow(1).values = ['Subject Code', 'No. of Papers', 'Dummy No found', 'With errors', 'Duplicates removed'];
+    styleHeadRow(sw, 1);
+    summary.forEach((s, i) => {
+      const row = sw.getRow(i + 2); row.values = [s.code, s.applied, s.withDummy, s.withErrors, s.dups];
+      row.eachCell(c => { c.alignment = { horizontal: 'center' }; });
+      if (s.withErrors) row.getCell(4).font = { bold: true, color: { argb: 'FFB3261E' } };
+    });
+    const sr = summary.length + 2;
+    sw.getRow(sr).values = ['Total papers', summary.reduce((a, s) => a + s.applied, 0), summary.reduce((a, s) => a + s.withDummy, 0), summary.reduce((a, s) => a + s.withErrors, 0), summary.reduce((a, s) => a + s.dups, 0)];
+    sw.getRow(sr).eachCell(c => { c.font = { bold: true }; c.alignment = { horizontal: 'center' }; });
+    for (let i = 1; i <= sr; i++) for (let j = 1; j <= 5; j++) sw.getCell(i, j).border = BOX;
+    sw.views = [{ state: 'frozen', ySplit: 1 }];
+    if (!errors.length) return;
+    const ew = wb.addWorksheet('Errors', { properties: { tabColor: { argb: 'FFB3261E' } } });
+    ew.columns = [{ width: 16 }, { width: 16 }, { width: 32 }, { width: 14 }, { width: 50 }];
+    ew.getRow(1).values = ['Subject Code', 'Register No', 'Name', 'Department', 'Errors'];
+    styleHeadRow(ew, 1);
+    errors.forEach((e, i) => {
+      const row = ew.getRow(i + 2); row.values = [e.code, e.reg, e.name, e.dept, e.err];
+      row.getCell(2).numFmt = '@';
+      row.eachCell({ includeEmpty: true }, (c, k) => { c.alignment = { horizontal: (k === 3 || k === 5) ? 'left' : 'center', vertical: 'middle', wrapText: k === 5 }; });
+      row.getCell(5).font = { color: { argb: 'FFB3261E' } };
+    });
+    for (let i = 1; i <= errors.length + 1; i++) for (let j = 1; j <= 5; j++) ew.getCell(i, j).border = BOX;
+    ew.views = [{ state: 'frozen', ySplit: 1 }];
+  }
+
+  $('revalBtn').onclick = async () => {
+    if (!state.subjects.length) return;
+    const wb = new ExcelJS.Workbook();
+    const summary = [], errors = [];
+    const sumSheet = wb.addWorksheet('Summary', { properties: { tabColor: { argb: 'FF1F47B8' } } });
+    for (const s of state.subjects) {
+      const rows = addCompactSheet(wb, s.code);
+      summary.push({ code: s.code, applied: rows.length, dups: s.dups, withDummy: rows.filter(x => x.dummy !== null && x.dummy !== undefined).length, withErrors: rows.filter(x => x.err).length });
+      rows.filter(x => x.err).forEach(x => errors.push(x));
+    }
+    state.resolved.filter(r => r.dup).forEach(r => errors.push({ code: r.code, reg: r.reg, name: r.name, dept: r.dept, err: r.remark }));
+    addSummaryAndErrors(wb, sumSheet, summary, errors);
+    await saveWorkbook(wb, `Revaluation_Applied_Students_${stamp()}.xlsx`);
+  };
+  $('dlCompactBtn').onclick = async () => {
+    if (!state.selected) return;
+    const wb = new ExcelJS.Workbook(); addCompactSheet(wb, state.selected);
+    await saveWorkbook(wb, `Revaluation_${state.selected}_${stamp()}.xlsx`);
+  };
+
+  /* ---------- file inputs + drag/drop ---------- */
+  const readBuf = f => f.arrayBuffer();
+  async function onSrcFiles(files) {
+    for (const f of files) await addSource(f.name, await readBuf(f));
+    recompute(); if (files.length) toast(`Added ${files.length} result file${files.length === 1 ? '' : 's'}`);
+  }
+  async function onAppFiles(files) {
+    if (!files.length) return;
+    await setApp(files[0].name, await readBuf(files[0])); recompute();
+  }
+  $('srcInput').onchange = e => { onSrcFiles([...e.target.files]); e.target.value = ''; };
+  $('appInput').onchange = e => { onAppFiles([...e.target.files]); e.target.value = ''; };
+  for (const [dropId, handler] of [['srcDrop', onSrcFiles], ['appDrop', onAppFiles]]) {
+    const d = $(dropId);
+    d.addEventListener('dragover', e => { e.preventDefault(); d.classList.add('over'); });
+    d.addEventListener('dragleave', () => d.classList.remove('over'));
+    d.addEventListener('drop', e => { e.preventDefault(); d.classList.remove('over'); handler([...e.dataTransfer.files]); });
+  }
+
+  /* ---------- restore remembered files ---------- */
+  (async () => {
+    if (typeof XLSX === 'undefined') return;
+    let saved = [];
+    try { saved = (await DB.all()) || []; } catch (e) { saved = []; }
+    for (const s of saved.filter(x => x.kind === 'src')) await addSource(s.name, s.buf, false);
+    const app = saved.find(x => x.kind === 'app'); if (app) await setApp(app.name, app.buf, false);
+    recompute();
+  })();
+})();
+</script>
+
+
+</body></html>
